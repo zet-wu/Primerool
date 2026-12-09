@@ -8,9 +8,11 @@
 //! router (`server::build_router`) the standalone `primerool-server`
 //! binary uses, rather than reimplementing anything shell-specific.
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::net::TcpListener as StdTcpListener;
 
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 const HOST: &str = "127.0.0.1";
 /// Matches `backend/main.py`'s own fallback port (`app.run(host="127.0.0.1",
@@ -20,6 +22,18 @@ const DEFAULT_PORT: u16 = 5050;
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            // Point the embedded server at the bundled frontend assets when
+            // running from an installed desktop bundle, unless the user
+            // explicitly overrode `PRIMEROOL_FRONTEND_DIST`.
+            if std::env::var_os("PRIMEROOL_FRONTEND_DIST").is_none() {
+                if let Ok(resource_dir) = app.path().resource_dir() {
+                    let bundled_dist = resource_dir.join("frontend-dist");
+                    if bundled_dist.join("index.html").is_file() {
+                        std::env::set_var("PRIMEROOL_FRONTEND_DIST", &bundled_dist);
+                    }
+                }
+            }
+
             // Bind synchronously, before the window is created, so the
             // window's first request can never race the server starting
             // up. Falls back to an OS-assigned port (`:0`) if 5050 is

@@ -16,6 +16,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/icon.png", "icons/icon.icns"]
+    "icon": ["icons/icon.png", "icons/icon.icns"],
+    "resources": {
+      "../frontend/dist": "frontend-dist"
+    }
   }
 }
