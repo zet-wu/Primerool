@@ -25,14 +25,15 @@ fn main() {
             // Point the embedded server at the bundled frontend assets when
             // running from an installed desktop bundle, unless the user
             // explicitly overrode `PRIMEROOL_FRONTEND_DIST`.
-            if std::env::var_os("PRIMEROOL_FRONTEND_DIST").is_none() {
-                if let Ok(resource_dir) = app.path().resource_dir() {
-                    let bundled_dist = resource_dir.join("frontend-dist");
-                    if bundled_dist.join("index.html").is_file() {
-                        std::env::set_var("PRIMEROOL_FRONTEND_DIST", &bundled_dist);
-                    }
-                }
-            }
+            let bundled_dist = if std::env::var_os("PRIMEROOL_FRONTEND_DIST").filter(|v| !v.is_empty()).is_none() {
+                app.path()
+                    .resource_dir()
+                    .ok()
+                    .map(|dir| dir.join("frontend-dist"))
+                    .filter(|dir| dir.join("index.html").is_file())
+            } else {
+                None
+            };
 
             // Bind synchronously, before the window is created, so the
             // window's first request can never race the server starting
@@ -46,7 +47,10 @@ fn main() {
             tauri::async_runtime::spawn(async move {
                 let listener = tokio::net::TcpListener::from_std(std_listener).expect("failed to adopt std listener into tokio runtime");
                 let state = server::state::AppState::default();
-                let router = server::build_router(state);
+                let router = match bundled_dist {
+                    Some(dist) => server::build_router_with_frontend_dist(state, dist),
+                    None => server::build_router(state),
+                };
                 axum::serve(listener, router).await.expect("embedded axum server error");
             });
 
