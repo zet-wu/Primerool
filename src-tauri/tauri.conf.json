@@ -5,7 +5,7 @@
   "identifier": "com.primerool.app",
   "build": {
     "frontendDist": "../frontend/dist",
-    "beforeBuildCommand": "cd ../frontend && npm run build"
+    "beforeBuildCommand": "npm --prefix frontend run build"
   },
   "app": {
     "windows": [],
@@ -16,6 +16,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/icon.png", "icons/icon.icns"]
+    "icon": ["icons/icon.png", "icons/icon.icns"],
+    "resources": {
+      "../frontend/dist": "frontend-dist"
+    }
   }
 }

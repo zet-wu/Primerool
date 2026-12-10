@@ -8,9 +8,11 @@
 //! router (`server::build_router`) the standalone `primerool-server`
 //! binary uses, rather than reimplementing anything shell-specific.
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::net::TcpListener as StdTcpListener;
 
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 const HOST: &str = "127.0.0.1";
 /// Matches `backend/main.py`'s own fallback port (`app.run(host="127.0.0.1",
@@ -20,6 +22,19 @@ const DEFAULT_PORT: u16 = 5050;
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            // Point the embedded server at the bundled frontend assets when
+            // running from an installed desktop bundle, unless the user
+            // explicitly overrode `PRIMEROOL_FRONTEND_DIST`.
+            let bundled_dist = if std::env::var_os("PRIMEROOL_FRONTEND_DIST").filter(|v| !v.is_empty()).is_none() {
+                app.path()
+                    .resource_dir()
+                    .ok()
+                    .map(|dir| dir.join("frontend-dist"))
+                    .filter(|dir| dir.join("index.html").is_file())
+            } else {
+                None
+            };
+
             // Bind synchronously, before the window is created, so the
             // window's first request can never race the server starting
             // up. Falls back to an OS-assigned port (`:0`) if 5050 is
@@ -32,7 +47,10 @@ fn main() {
             tauri::async_runtime::spawn(async move {
                 let listener = tokio::net::TcpListener::from_std(std_listener).expect("failed to adopt std listener into tokio runtime");
                 let state = server::state::AppState::default();
-                let router = server::build_router(state);
+                let router = match bundled_dist {
+                    Some(dist) => server::build_router_with_frontend_dist(state, dist),
+                    None => server::build_router(state),
+                };
                 axum::serve(listener, router).await.expect("embedded axum server error");
             });
 

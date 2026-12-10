@@ -36,6 +36,8 @@ pub mod jobs;
 pub mod routes;
 pub mod state;
 
+use std::path::PathBuf;
+
 use axum::response::Html;
 use axum::routing::{get, post};
 use axum::Router;
@@ -55,8 +57,11 @@ async fn health() -> Html<&'static str> {
 /// run build`) is served from. Overridable via `PRIMEROOL_FRONTEND_DIST`
 /// for deployments where the binary and the frontend build don't share a
 /// working directory (Phase 9's VM deployment, an installed Tauri bundle).
-fn frontend_dist_dir() -> String {
-    std::env::var("PRIMEROOL_FRONTEND_DIST").unwrap_or_else(|_| "frontend/dist".to_string())
+fn frontend_dist_dir() -> PathBuf {
+    std::env::var_os("PRIMEROOL_FRONTEND_DIST")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("frontend/dist"))
 }
 
 /// Serves each request with the browser's NCBI API key (the
@@ -75,6 +80,10 @@ async fn with_ncbi_api_key(req: axum::extract::Request, next: axum::middleware::
 }
 
 pub fn build_router(state: state::AppState) -> Router {
+    build_router_with_frontend_dist(state, frontend_dist_dir())
+}
+
+pub fn build_router_with_frontend_dist(state: state::AppState, frontend_dist: impl Into<PathBuf>) -> Router {
     Router::new()
         .route("/_health", get(health))
         .route("/search_gene", post(routes::gene::search_gene))
@@ -114,8 +123,8 @@ pub fn build_router(state: state::AppState) -> Router {
         // Anything not matched by a route above (including "/" itself,
         // which is deliberately not registered as its own route) falls
         // through to serving the built frontend — a real, hand-verified
-        // 404 (not a panic) when `frontend_dist_dir()` doesn't exist yet.
-        .fallback_service(ServeDir::new(frontend_dist_dir()))
+        // 404 (not a panic) when `frontend_dist` doesn't exist yet.
+        .fallback_service(ServeDir::new(frontend_dist.into()))
 }
 
 #[cfg(test)]
